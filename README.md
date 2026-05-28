@@ -1,36 +1,112 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# DataPilot AI
 
-## Getting Started
+> An AI data analyst that turns CSVs into instant, explainable insights — no SQL, no Python, no BI tool. Just drop a file, ask a question, and get a chart with a plain-English explanation.
 
-First, run the development server:
+This repository is being built **phase by phase** as a flagship portfolio project. Each phase delivers a complete, working slice of the product.
+
+---
+
+## Current status
+
+**Phase 1 — Foundation: ✅ complete**
+- Next.js 16 (App Router) + TypeScript + Tailwind CSS 4
+- Premium dark theme, Plus Jakarta Sans / DM Sans / JetBrains Mono
+- Reusable UI primitives (Button, Badge, Card, EmptyState, ErrorState)
+- Layout shell (TopBar, Sidebar, AppShell) with Framer Motion polish
+- Landing page (`/`) with hero, feature grid, tech stack, CTA, footer
+
+**Phase 2 — CSV Upload & Dataset Preview: ✅ complete**
+- Drag-and-drop CSV upload via `react-dropzone` (50 MB cap, `.csv` only)
+- In-browser parsing with PapaParse (CSV text retained for the future Pyodide phase)
+- Automatic column type inference: `number` / `string` / `date` / `boolean` / `unknown`
+- Dataset profile: row count, column count, null counts, null %, unique counts, sample values, numeric stats
+- Sticky-header dataset preview table (first 100 rows, horizontal scroll)
+- Column profile cards
+- Sidebar that updates with the loaded dataset
+
+---
+
+## Tech stack
+
+| Area | Tool |
+| --- | --- |
+| Framework | Next.js 16 (App Router, Turbopack) |
+| Language | TypeScript |
+| Styling | Tailwind CSS 4 (`@theme inline`) |
+| Animation | Framer Motion |
+| CSV parsing | PapaParse |
+| File upload | react-dropzone |
+| Icons | lucide-react |
+| Utilities | clsx, tailwind-merge |
+
+Planned in later phases: `@anthropic-ai/sdk`, `@langchain/langgraph`, `pyodide`, `react-plotly.js`, `@upstash/ratelimit`, `zod`.
+
+---
+
+## Local setup
+
+Prerequisites: **Node.js 20.9+** and npm.
 
 ```bash
+git clone <repo-url>
+cd datapilot-ai
+npm install
+cp .env.example .env.local   # not strictly needed until Phase 4
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open <http://localhost:3000>. The workspace lives at <http://localhost:3000/app>.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the local dev server |
+| `npm run build` | Production build |
+| `npm run start` | Run the production build |
+| `npm run lint` | ESLint (flat config, Next.js rules) |
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## Project layout
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+src/
+  app/
+    layout.tsx          Root layout + fonts
+    page.tsx            Landing page (/)
+    app/page.tsx        Workspace (/app)
+    globals.css         Theme tokens + base styles
+  components/
+    landing/            Hero, FeatureGrid, TechStackSection
+    layout/             TopBar, Sidebar, AppShell
+    ui/                 Button, Badge, Card, EmptyState, ErrorState
+    upload/             DropZone, DataPreview, ColumnCard, StatsSummary
+  hooks/
+    useDataset.ts       File parsing + profile state
+  lib/
+    csv/                profiler.ts, sampleData.ts
+    utils.ts            cn(), formatBytes(), formatNumber(), formatPercent()
+  types/
+    dataset.ts          DatasetSchema, ColumnMeta, DatasetProfile, DatasetRow
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+---
 
-## Deploy on Vercel
+## Planned phases
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Phase | Scope |
+| --- | --- |
+| 3 | LangGraph agent skeleton (intent classifier, schema reader, planner, code writer) + Claude API |
+| 4 | Streaming responses (SSE) + chat UI with progress steps + error retry |
+| 5 | Pyodide WebWorker sandbox — real Python execution + Plotly chart rendering |
+| 6 | Security hardening (rate limits, prompt injection guards, CSP), polish, landing page demo |
+| 7 | Production launch on Vercel, screenshots/screen-recording, README + demo datasets |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+
+## Deployment
+
+Target: **Vercel** (Hobby/Pro). No databases or background workers are needed for the MVP. Pyodide runtime is loaded from the official CDN at first use.
+
+Set `ANTHROPIC_API_KEY` in Vercel Project Settings starting from Phase 4.
