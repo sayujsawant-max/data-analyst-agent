@@ -1,3 +1,4 @@
+import Papa from "papaparse";
 import type {
   CellValue,
   ColumnMeta,
@@ -5,13 +6,13 @@ import type {
   ColumnType,
   DatasetProfile,
   DatasetRow,
-  DatasetSchema,
 } from "@/types/dataset";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}([T\s]\d{2}:\d{2}(:\d{2})?)?/;
 const SLASH_DATE_RE = /^\d{1,4}[/-]\d{1,2}[/-]\d{1,4}$/;
 const PREVIEW_LIMIT = 100;
 const SAMPLE_LIMIT = 5;
+const TYPE_THRESHOLD = 0.9;
 
 function isBlank(v: unknown): boolean {
   return v === null || v === undefined || (typeof v === "string" && v.trim() === "");
@@ -38,6 +39,20 @@ function looksLikeDate(v: string): boolean {
   return false;
 }
 
+export function normalizeCsvValue(raw: unknown): CellValue {
+  if (isBlank(raw)) return null;
+  const s = typeof raw === "string" ? raw : String(raw);
+  const trimmed = s.trim();
+  if (looksLikeBoolean(trimmed)) {
+    const lower = trimmed.toLowerCase();
+    return lower === "true" || lower === "yes";
+  }
+  if (looksLikeNumber(trimmed)) {
+    return Number(trimmed.replace(/,/g, ""));
+  }
+  return s;
+}
+
 function coerce(raw: unknown, type: ColumnType): CellValue {
   if (isBlank(raw)) return null;
   const s = typeof raw === "string" ? raw : String(raw);
@@ -52,15 +67,12 @@ function coerce(raw: unknown, type: ColumnType): CellValue {
       if (lower === "false" || lower === "no") return false;
       return s;
     }
-    case "date":
-    case "string":
-    case "unknown":
     default:
       return s;
   }
 }
 
-function inferColumnType(values: unknown[]): ColumnType {
+export function inferColumnType(values: unknown[]): ColumnType {
   let nonNull = 0;
   let numeric = 0;
   let dateLike = 0;
@@ -76,7 +88,7 @@ function inferColumnType(values: unknown[]): ColumnType {
   }
 
   if (nonNull === 0) return "unknown";
-  const threshold = nonNull * 0.9;
+  const threshold = nonNull * TYPE_THRESHOLD;
   if (boolLike >= threshold) return "boolean";
   if (numeric >= threshold) return "number";
   if (dateLike >= threshold) return "date";
@@ -115,18 +127,12 @@ function uniqueSample(values: CellValue[], limit: number): CellValue[] {
   return result;
 }
 
-export interface ProfileInput {
-  fileName: string;
-  fileSize: number;
-  fields: string[];
-  rows: Record<string, unknown>[];
-}
-
-export function profileDataset(input: ProfileInput): DatasetProfile {
-  const { fileName, fileSize, fields, rows } = input;
+export function profileColumns(
+  fields: string[],
+  rows: Record<string, unknown>[],
+): ColumnMeta[] {
   const rowCount = rows.length;
-
-  const columns: ColumnMeta[] = fields.map((name) => {
+  return fields.map((name) => {
     const rawValues = rows.map((row) => row[name]);
     const type = inferColumnType(rawValues);
     const coerced = rawValues.map((v) => coerce(v, type));
@@ -136,38 +142,88 @@ export function profileDataset(input: ProfileInput): DatasetProfile {
       if (v === null) continue;
       uniqueValues.add(String(v));
     }
-    const sample = uniqueSample(coerced, SAMPLE_LIMIT);
-    const stats = type === "number" ? computeStats(coerced) : undefined;
-    const nullPercent = rowCount === 0 ? 0 : (nullCount / rowCount) * 100;
     return {
       name,
       type,
       nullCount,
-      nullPercent,
+      nullPercent: rowCount === 0 ? 0 : (nullCount / rowCount) * 100,
       uniqueCount: uniqueValues.size,
-      sample,
-      stats,
+      sampleValues: uniqueSample(coerced, SAMPLE_LIMIT),
+      stats: type === "number" ? computeStats(coerced) : undefined,
     };
   });
+}
 
-  const preview: DatasetRow[] = rows.slice(0, PREVIEW_LIMIT).map((row) => {
-    const obj: DatasetRow = {};
+export function formatFileSize(bytes: number, decimals = 1): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), sizes.length - 1);
+  const value = bytes / Math.pow(k, i);
+  return `${value.toFixed(i === 0 ? 0 : decimals)} ${sizes[i]}`;
+}
+
+function buildPreview(
+  columns: ColumnMeta[],
+  rows: Record<string, unknown>[],
+): DatasetRow[] {
+  return rows.slice(0, PREVIEW_LIMIT).map((row) => {
+    const out: DatasetRow = {};
     for (const col of columns) {
-      obj[col.name] = coerce(row[col.name], col.type);
+      out[col.name] = coerce(row[col.name], col.type);
     }
-    return obj;
+    return out;
+  });
+}
+
+export interface ProfileFromTextInput {
+  fileName: string;
+  fileSize: number;
+  csvText: string;
+}
+
+export function profileFromCsvText(input: ProfileFromTextInput): DatasetProfile {
+  const { fileName, fileSize, csvText } = input;
+
+  const parsed = Papa.parse<Record<string, unknown>>(csvText, {
+    header: true,
+    skipEmptyLines: "greedy",
+    dynamicTyping: false,
   });
 
-  const schema: DatasetSchema = { columns, rowCount };
+  const fields = parsed.meta.fields ?? [];
+  if (fields.length === 0) {
+    throw new Error("We couldn't find any columns. Is this a valid CSV with a header row?");
+  }
+
+  const rows = parsed.data.filter(
+    (row): row is Record<string, unknown> =>
+      row !== null && typeof row === "object" && Object.keys(row).length > 0,
+  );
+  if (rows.length === 0) {
+    throw new Error("That CSV has a header but no data rows.");
+  }
+
+  const columns = profileColumns(fields, rows);
+  const previewRows = buildPreview(columns, rows);
 
   return {
-    id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `ds_${Date.now()}`,
     fileName,
     fileSize,
-    rowCount,
+    rowCount: rows.length,
     columnCount: columns.length,
-    schema,
-    preview,
+    columns,
+    previewRows,
+    csvText,
     createdAt: Date.now(),
   };
+}
+
+export async function parseCsvFile(file: File): Promise<DatasetProfile> {
+  const csvText = await file.text();
+  return profileFromCsvText({
+    fileName: file.name,
+    fileSize: file.size,
+    csvText,
+  });
 }

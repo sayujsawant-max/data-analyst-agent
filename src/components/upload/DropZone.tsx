@@ -4,7 +4,8 @@ import { useCallback } from "react";
 import { useDropzone, type FileRejection } from "react-dropzone";
 import { motion } from "framer-motion";
 import { Loader2, Sparkles, UploadCloud } from "lucide-react";
-import { cn, formatBytes } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { formatFileSize } from "@/lib/csv/profiler";
 
 interface DropZoneProps {
   onFile: (file: File) => void;
@@ -34,7 +35,7 @@ export function DropZone({
       const first = rejections[0];
       const code = first.errors[0]?.code;
       if (code === "file-too-large") {
-        onReject(`File is larger than ${formatBytes(maxSize)}.`);
+        onReject(`File is larger than ${formatFileSize(maxSize)}.`);
       } else if (code === "file-invalid-type") {
         onReject("Only .csv files are supported right now.");
       } else {
@@ -98,9 +99,8 @@ export function DropZone({
               : "Drop your CSV here"}
         </h3>
         <p className="text-sm text-muted">
-          or{" "}
-          <span className="font-semibold text-accent">browse files</span> · max{" "}
-          {formatBytes(maxSize)} · .csv only
+          or <span className="font-semibold text-accent">browse files</span> · CSV files up to{" "}
+          {formatFileSize(maxSize)}
         </p>
       </div>
 

@@ -16,13 +16,16 @@ This repository is being built **phase by phase** as a flagship portfolio projec
 - Landing page (`/`) with hero, feature grid, tech stack, CTA, footer
 
 **Phase 2 — CSV Upload & Dataset Preview: ✅ complete**
-- Drag-and-drop CSV upload via `react-dropzone` (50 MB cap, `.csv` only)
-- In-browser parsing with PapaParse (CSV text retained for the future Pyodide phase)
-- Automatic column type inference: `number` / `string` / `date` / `boolean` / `unknown`
-- Dataset profile: row count, column count, null counts, null %, unique counts, sample values, numeric stats
-- Sticky-header dataset preview table (first 100 rows, horizontal scroll)
-- Column profile cards
-- Sidebar that updates with the loaded dataset
+- Drag-and-drop CSV upload via `react-dropzone` (50 MB cap, `.csv` only), with file-picker fallback and animated drag/parse/error/uploaded states.
+- In-browser parsing with PapaParse — your data never leaves the tab. The full CSV text is kept on the `DatasetProfile` so the Phase 5 Pyodide worker can load it without re-uploading.
+- `parseCsvFile()`, `inferColumnType()`, `profileColumns()`, `normalizeCsvValue()`, `formatFileSize()` exposed from `src/lib/csv/profiler.ts` for reuse.
+- Automatic column type inference: `number` / `string` / `date` / `boolean` / `unknown` (90% threshold per column).
+- Per-column profile: null count, null %, unique count, 5 sample values, optional numeric stats (min/max/mean/median/stdDev).
+- Sticky-header dataset preview table (first 100 rows, horizontal scroll, row index column, muted `null` cells).
+- Six dataset-level summary cards: Rows, Columns, File size, Missing values total, Numeric columns, Date columns.
+- Sidebar refreshes with the loaded dataset's file, counts, size, and a typed column list.
+- "Load sample dataset" button drops a small demo sales CSV (date, region, product, revenue, units_sold, customer_segment) into the workspace for quick demos.
+- Friendly errors for wrong file type, too-large, empty, no-header, no-data-row, and generic parse failures.
 
 ---
 

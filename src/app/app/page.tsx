@@ -1,7 +1,15 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Lock, MessageSquare, Send, Sparkles, Trash2 } from "lucide-react";
+import {
+  FlaskConical,
+  Lock,
+  MessageSquare,
+  Send,
+  Sparkles,
+  Trash2,
+  Wand2,
+} from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { DropZone } from "@/components/upload/DropZone";
 import { DataPreview } from "@/components/upload/DataPreview";
@@ -10,39 +18,48 @@ import { StatsSummary } from "@/components/upload/StatsSummary";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { useDataset } from "@/hooks/useDataset";
-import { EXAMPLE_QUESTIONS } from "@/lib/csv/sampleData";
+import {
+  EXAMPLE_QUESTIONS,
+  createSampleCsvFile,
+} from "@/lib/csv/sampleData";
+import type { DatasetProfile } from "@/types/dataset";
 
 export default function WorkspacePage() {
-  const { profile, isLoading, error, loadFile, setError, reset } = useDataset();
+  const { dataset, isParsing, error, uploadFile, clearDataset, setError } =
+    useDataset();
+
+  const onLoadSample = () => uploadFile(createSampleCsvFile());
 
   return (
-    <AppShell profile={profile}>
+    <AppShell dataset={dataset}>
       <div className="flex flex-col gap-8">
-        <PageHeader profile={profile} onReset={reset} />
+        <PageHeader dataset={dataset} onClear={clearDataset} />
 
-        {!profile ? (
+        {!dataset ? (
           <UploadSection
-            isLoading={isLoading}
+            isParsing={isParsing}
             error={error}
-            loadFile={loadFile}
+            uploadFile={uploadFile}
             setError={setError}
+            onLoadSample={onLoadSample}
           />
         ) : (
-          <LoadedSection profile={profile} />
+          <LoadedSection dataset={dataset} />
         )}
 
-        <AskSection disabled={!profile} />
+        <AskSection disabled={!dataset} />
+        <SandboxPreviewSection />
       </div>
     </AppShell>
   );
 }
 
 function PageHeader({
-  profile,
-  onReset,
+  dataset,
+  onClear,
 }: {
-  profile: ReturnType<typeof useDataset>["profile"];
-  onReset: () => void;
+  dataset: DatasetProfile | null;
+  onClear: () => void;
 }) {
   return (
     <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
@@ -51,16 +68,16 @@ function PageHeader({
           <Sparkles className="h-3 w-3" /> Workspace
         </div>
         <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-          {profile ? "Explore your dataset" : "Upload a CSV to begin"}
+          {dataset ? "Explore your dataset" : "Upload a CSV to begin"}
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
-          {profile
-            ? "Preview the data, then ask anything about it. The AI analyst will land in Phase 3."
-            : "Drag and drop a .csv file — we profile it instantly, in your browser, so you can verify everything before asking questions."}
+          {dataset
+            ? "Inspect the schema and preview the data. The AI analyst lands in Phase 3."
+            : "Upload a CSV to let DataPilot inspect your dataset. We profile every column instantly, in your browser."}
         </p>
       </div>
-      {profile ? (
-        <Button variant="secondary" size="sm" onClick={onReset}>
+      {dataset ? (
+        <Button variant="secondary" size="sm" onClick={onClear}>
           <Trash2 className="h-3.5 w-3.5" />
           Clear dataset
         </Button>
@@ -70,23 +87,26 @@ function PageHeader({
 }
 
 function UploadSection({
-  isLoading,
+  isParsing,
   error,
-  loadFile,
+  uploadFile,
   setError,
+  onLoadSample,
 }: {
-  isLoading: boolean;
+  isParsing: boolean;
   error: string | null;
-  loadFile: (file: File) => Promise<void>;
+  uploadFile: (file: File) => Promise<void>;
   setError: (message: string | null) => void;
+  onLoadSample: () => void;
 }) {
   return (
     <div className="flex flex-col gap-4">
       <DropZone
-        onFile={loadFile}
+        onFile={uploadFile}
         onReject={(message) => setError(message)}
-        isParsing={isLoading}
+        isParsing={isParsing}
       />
+
       {error ? (
         <ErrorState
           title="We couldn't load that file"
@@ -97,6 +117,25 @@ function UploadSection({
       ) : null}
 
       <div className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-surface/40 p-5 sm:flex-row sm:items-center">
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan/12 text-cyan">
+          <Wand2 className="h-4 w-4" />
+        </div>
+        <div className="flex-1">
+          <h3 className="font-display text-sm font-semibold text-foreground">
+            Don&apos;t have a CSV handy?
+          </h3>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted">
+            Load a small demo sales dataset (date, region, product, revenue, units sold,
+            segment) to see the profiler in action.
+          </p>
+        </div>
+        <Button variant="secondary" size="sm" onClick={onLoadSample} disabled={isParsing}>
+          <Sparkles className="h-3.5 w-3.5" />
+          Load sample dataset
+        </Button>
+      </div>
+
+      <div className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-surface/40 p-5 sm:flex-row sm:items-center">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald/12 text-emerald">
           <Lock className="h-4 w-4" />
         </div>
@@ -105,8 +144,8 @@ function UploadSection({
             Local-first by design
           </h3>
           <p className="mt-0.5 text-xs leading-relaxed text-muted">
-            Parsing happens here in your browser via PapaParse. In Phase 5, Python will run in a
-            Pyodide WebWorker. Nothing is uploaded to a server.
+            Parsing happens here in your browser via PapaParse. The original CSV text is kept
+            in state for the Phase 5 Pyodide sandbox. Nothing is uploaded to a server.
           </p>
         </div>
       </div>
@@ -114,11 +153,7 @@ function UploadSection({
   );
 }
 
-function LoadedSection({
-  profile,
-}: {
-  profile: NonNullable<ReturnType<typeof useDataset>["profile"]>;
-}) {
+function LoadedSection({ dataset }: { dataset: DatasetProfile }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -126,20 +161,20 @@ function LoadedSection({
       transition={{ duration: 0.35, ease: "easeOut" }}
       className="flex flex-col gap-6"
     >
-      <StatsSummary profile={profile} />
+      <StatsSummary dataset={dataset} />
 
       <section>
         <SectionHeader title="Dataset preview" hint="First 100 rows" />
-        <DataPreview profile={profile} />
+        <DataPreview dataset={dataset} />
       </section>
 
       <section>
         <SectionHeader
           title="Column profile"
-          hint={`${profile.columnCount} columns · inferred types`}
+          hint={`${dataset.columnCount} columns · inferred types`}
         />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {profile.schema.columns.map((col) => (
+          {dataset.columns.map((col) => (
             <ColumnCard key={col.name} column={col} />
           ))}
         </div>
@@ -194,13 +229,27 @@ function AskSection({ disabled }: { disabled: boolean }) {
             ))}
           </div>
         </div>
+      </div>
+    </section>
+  );
+}
 
-        <div className="flex items-start gap-2 rounded-lg border border-border bg-background-elevated/40 p-3">
-          <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-          <p className="text-[11px] leading-relaxed text-muted">
-            <span className="font-semibold text-foreground">Roadmap:</span> Phase 3 wires up the
-            LangGraph + Claude agent. Phase 4 adds streaming. Phase 5 ships the Pyodide sandbox
-            execution and Plotly rendering.
+function SandboxPreviewSection() {
+  return (
+    <section>
+      <SectionHeader title="Sandboxed Python execution" hint="Coming in Phase 5" />
+      <div className="flex flex-col items-start gap-3 rounded-2xl border border-dashed border-border bg-surface/40 p-5 sm:flex-row sm:items-center">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet/12 text-violet">
+          <FlaskConical className="h-4 w-4" />
+        </div>
+        <div className="flex-1">
+          <h3 className="font-display text-sm font-semibold text-foreground">
+            Python execution coming in Phase 5
+          </h3>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted">
+            A Pyodide WebWorker will load pandas, numpy, scipy, and plotly so the agent can run
+            real Python on your data — without leaving the browser. Plotly charts will render
+            right here.
           </p>
         </div>
       </div>

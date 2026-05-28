@@ -3,14 +3,15 @@
 import { motion } from "framer-motion";
 import { Database, FileText, Lock, Table as TableIcon } from "lucide-react";
 import { TypeBadge } from "@/components/ui/Badge";
-import { formatBytes, formatNumber } from "@/lib/utils";
+import { formatFileSize } from "@/lib/csv/profiler";
+import { formatNumber } from "@/lib/utils";
 import type { DatasetProfile } from "@/types/dataset";
 
 interface SidebarProps {
-  profile: DatasetProfile | null;
+  dataset: DatasetProfile | null;
 }
 
-export function Sidebar({ profile }: SidebarProps) {
+export function Sidebar({ dataset }: SidebarProps) {
   return (
     <aside className="hidden w-[280px] shrink-0 border-r border-border/70 bg-background-elevated/40 lg:flex lg:flex-col">
       <div className="flex flex-col gap-1 px-5 py-5">
@@ -23,7 +24,7 @@ export function Sidebar({ profile }: SidebarProps) {
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 pb-6">
-        {profile ? <LoadedDataset profile={profile} /> : <EmptySidebar />}
+        {dataset ? <LoadedDataset dataset={dataset} /> : <EmptySidebar />}
       </div>
     </aside>
   );
@@ -58,7 +59,7 @@ function EmptySidebar() {
   );
 }
 
-function LoadedDataset({ profile }: { profile: DatasetProfile }) {
+function LoadedDataset({ dataset }: { dataset: DatasetProfile }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -69,17 +70,17 @@ function LoadedDataset({ profile }: { profile: DatasetProfile }) {
       <div className="mx-2 rounded-xl border border-border bg-surface/60 p-4">
         <div className="flex items-center gap-2 text-foreground">
           <FileText className="h-4 w-4 text-accent" />
-          <span className="truncate text-sm font-semibold" title={profile.fileName}>
-            {profile.fileName}
+          <span className="truncate text-sm font-semibold" title={dataset.fileName}>
+            {dataset.fileName}
           </span>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
-          <Stat label="Rows" value={formatNumber(profile.rowCount)} />
-          <Stat label="Columns" value={formatNumber(profile.columnCount)} />
-          <Stat label="Size" value={formatBytes(profile.fileSize)} />
+          <Stat label="Rows" value={formatNumber(dataset.rowCount)} />
+          <Stat label="Columns" value={formatNumber(dataset.columnCount)} />
+          <Stat label="Size" value={formatFileSize(dataset.fileSize)} />
           <Stat
             label="Preview"
-            value={`${Math.min(profile.preview.length, profile.rowCount)} rows`}
+            value={`${Math.min(dataset.previewRows.length, dataset.rowCount)} rows`}
           />
         </div>
       </div>
@@ -92,10 +93,10 @@ function LoadedDataset({ profile }: { profile: DatasetProfile }) {
               Columns
             </span>
           </div>
-          <span className="text-[11px] text-subtle">{profile.columnCount}</span>
+          <span className="text-[11px] text-subtle">{dataset.columnCount}</span>
         </div>
         <ul className="flex flex-col gap-1">
-          {profile.schema.columns.map((col) => (
+          {dataset.columns.map((col) => (
             <li
               key={col.name}
               className="flex items-center justify-between gap-2 rounded-lg border border-transparent px-2 py-1.5 transition-colors hover:border-border hover:bg-surface/60"

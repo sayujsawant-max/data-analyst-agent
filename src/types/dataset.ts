@@ -2,7 +2,9 @@ export type ColumnType = "number" | "string" | "date" | "boolean" | "unknown";
 
 export type CellValue = string | number | boolean | null;
 
-export type DatasetRow = Record<string, CellValue>;
+export interface DatasetRow {
+  [key: string]: CellValue;
+}
 
 export interface ColumnStats {
   min?: number;
@@ -18,22 +20,17 @@ export interface ColumnMeta {
   nullCount: number;
   nullPercent: number;
   uniqueCount: number;
-  sample: CellValue[];
+  sampleValues: CellValue[];
   stats?: ColumnStats;
 }
 
-export interface DatasetSchema {
-  columns: ColumnMeta[];
-  rowCount: number;
-}
-
 export interface DatasetProfile {
-  id: string;
   fileName: string;
   fileSize: number;
   rowCount: number;
   columnCount: number;
-  schema: DatasetSchema;
-  preview: DatasetRow[];
+  columns: ColumnMeta[];
+  previewRows: DatasetRow[];
+  csvText: string;
   createdAt: number;
 }

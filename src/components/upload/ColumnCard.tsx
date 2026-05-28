@@ -27,9 +27,9 @@ export function ColumnCard({ column }: ColumnCardProps) {
         />
       </div>
 
-      {column.sample.length > 0 ? (
+      {column.sampleValues.length > 0 ? (
         <div className="flex flex-wrap gap-1">
-          {column.sample.slice(0, 3).map((value, i) => (
+          {column.sampleValues.slice(0, 3).map((value, i) => (
             <span
               key={i}
               className="max-w-[160px] truncate rounded-md border border-border bg-background-elevated/60 px-2 py-0.5 font-mono text-[10px] text-muted"
