@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Loader2, Send, Sparkles } from "lucide-react";
+import { Loader2, Send, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +13,7 @@ interface QuestionInputProps {
   value: string;
   onChange: (next: string) => void;
   onSubmit: () => void;
+  onCancel?: () => void;
   disabled?: boolean;
   isSubmitting?: boolean;
   datasetReady?: boolean;
@@ -23,6 +24,7 @@ export function QuestionInput({
   value,
   onChange,
   onSubmit,
+  onCancel,
   disabled = false,
   isSubmitting = false,
   datasetReady = true,
@@ -53,7 +55,9 @@ export function QuestionInput({
   const helperMessage = !datasetReady
     ? "Upload a CSV to unlock the analyst."
     : isSubmitting
-      ? "Working on your question — sit tight."
+      ? onCancel
+        ? "Working on your question — click Cancel to stop."
+        : "Working on your question — sit tight."
       : "Enter to send · Shift+Enter for newline";
 
   return (
@@ -80,21 +84,34 @@ export function QuestionInput({
           )}
           style={{ height: LINE_HEIGHT_PX }}
         />
-        <Button
-          size="sm"
-          variant="primary"
-          onClick={onSubmit}
-          disabled={submitDisabled}
-          aria-label="Send question"
-          className="mb-0.5"
-        >
-          {isSubmitting ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Send className="h-3.5 w-3.5" />
-          )}
-          {isSubmitting ? "Analyzing" : "Analyze"}
-        </Button>
+        {isSubmitting && onCancel ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={onCancel}
+            aria-label="Cancel request"
+            className="mb-0.5"
+          >
+            <X className="h-3.5 w-3.5" />
+            Cancel
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={onSubmit}
+            disabled={submitDisabled}
+            aria-label="Send question"
+            className="mb-0.5"
+          >
+            {isSubmitting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Send className="h-3.5 w-3.5" />
+            )}
+            {isSubmitting ? "Analyzing" : "Analyze"}
+          </Button>
+        )}
       </div>
       <div className="mt-2 flex items-center justify-between gap-3 px-1">
         <p

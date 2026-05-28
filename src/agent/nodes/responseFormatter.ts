@@ -53,7 +53,7 @@ export async function formatResponse(
   const parsed = extractJson(text);
   if (!parsed) {
     return {
-      explanation: `This will ${plan.reasoning.toLowerCase()} The generated code is ready for sandbox execution in Phase 5.`,
+      explanation: `This will ${plan.reasoning.toLowerCase()} The generated code is about to run in the in-browser sandbox.`,
       keyInsight: plan.reasoning,
     };
   }
@@ -61,7 +61,7 @@ export async function formatResponse(
   const result = formatterResponseSchema.safeParse(parsed);
   if (!result.success) {
     return {
-      explanation: `This will ${plan.reasoning.toLowerCase()} The generated code is ready for sandbox execution in Phase 5.`,
+      explanation: `This will ${plan.reasoning.toLowerCase()} The generated code is about to run in the in-browser sandbox.`,
       keyInsight: plan.reasoning,
     };
   }

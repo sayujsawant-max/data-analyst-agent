@@ -28,15 +28,17 @@ export function TopBar() {
             <Shield className="h-3 w-3" />
             Your data never leaves the browser
           </div>
-          <a
-            href="https://github.com"
-            target="_blank"
-            rel="noreferrer noopener"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-accent/60 hover:text-foreground"
-            aria-label="GitHub"
-          >
-            <GithubIcon className="h-4 w-4" />
-          </a>
+          {process.env.NEXT_PUBLIC_GITHUB_URL ? (
+            <a
+              href={process.env.NEXT_PUBLIC_GITHUB_URL}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-accent/60 hover:text-foreground"
+              aria-label="GitHub repository"
+            >
+              <GithubIcon className="h-4 w-4" />
+            </a>
+          ) : null}
         </div>
       </div>
     </header>

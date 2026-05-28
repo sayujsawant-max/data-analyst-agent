@@ -79,12 +79,33 @@ export async function callAgent(
   request: AgentRequest,
   signal?: AbortSignal,
 ): Promise<AgentApiResponse> {
-  const response = await fetch("/api/agent", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(request),
-    signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch("/api/agent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+      signal,
+    });
+  } catch (err) {
+    // AbortController-triggered cancellation surfaces as DOMException("AbortError")
+    // on most engines; check both the name and the signal so we don't swallow
+    // unrelated network errors.
+    if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+      return {
+        success: false,
+        error: "Request canceled.",
+        code: "canceled",
+        retryable: true,
+      };
+    }
+    return {
+      success: false,
+      error: "Couldn't reach the analyst. Check your connection and try again.",
+      code: "network_error",
+      retryable: true,
+    };
+  }
 
   let parsed: unknown;
   try {

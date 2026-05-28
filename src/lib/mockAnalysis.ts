@@ -177,7 +177,7 @@ function buildPythonCode(
   const category = guess.primaryCategory?.name ?? "category";
   const dateCol = guess.date?.name ?? "date";
 
-  const header = `# Phase 3 mock — Phase 4 will replace this with Claude-generated code.\nimport pandas as pd\nimport plotly.express as px\n\nwork = df.copy()`;
+  const header = `# Local mock — used only when ANTHROPIC_API_KEY is missing.\nimport pandas as pd\nimport plotly.express as px\n\nwork = df.copy()`;
 
   let body = "";
   switch (intent) {
@@ -224,46 +224,46 @@ function buildExplanation(
     case "trend":
       return {
         keyInsight: metric && dateCol
-          ? `Mock preview: ${metric} trend over ${dateCol} would be summarised here once the sandbox runs.`
-          : "Mock preview: a time-series trend would appear here once the sandbox runs.",
+          ? `Mock preview: a real run would resample ${metric} over ${dateCol} and surface month-over-month changes.`
+          : "Mock preview: a real run would render a time-series trend chart with inflection points.",
         explanation:
-          "Phase 3 only renders the workspace shell. In Phase 4 Claude will write real pandas + Plotly code that resamples your date column and surfaces month-over-month changes, with a written explanation of the inflection points.",
+          "This is a local mock shown because ANTHROPIC_API_KEY is missing. With a real key, Claude writes pandas + Plotly code that resamples the date column, charts the trend, and explains the inflection points.",
       };
     case "ranking":
       return {
         keyInsight: metric && category
-          ? `Mock preview: the top 5 ${category}s by total ${metric} would appear here.`
-          : "Mock preview: the top contributors would be ranked here.",
+          ? `Mock preview: a real run would rank the top 5 ${category}s by total ${metric}.`
+          : "Mock preview: a real run would rank the top contributors.",
         explanation:
-          "Phase 3 stops at the planning stage. In Phase 4, Claude will identify the right grouping column, compute the totals, and explain which entries dominate (and by how much).",
+          "This is a local mock. With ANTHROPIC_API_KEY set, Claude identifies the grouping column, computes totals, and explains which entries dominate and by how much.",
       };
     case "breakdown":
       return {
         keyInsight: metric && category
-          ? `Mock preview: ${metric} would be broken down across ${category}.`
-          : "Mock preview: a composition breakdown would be summarised here.",
+          ? `Mock preview: a real run would break down ${metric} across ${category}.`
+          : "Mock preview: a real run would summarise the composition breakdown.",
         explanation:
-          "In Phase 4 Claude will compute group shares relative to the total and call out concentration risk — e.g. if a single category drives most of the value.",
+          "This is a local mock. With ANTHROPIC_API_KEY set, Claude computes group shares relative to the total and flags concentration risk — e.g. if a single category drives most of the value.",
       };
     case "correlation":
       return {
         keyInsight:
-          "Mock preview: a Pearson correlation between two numeric columns would be reported here.",
+          "Mock preview: a real run would compute a Pearson correlation between two numeric columns.",
         explanation:
-          "Phase 4 will let Claude pick the most informative numeric pair, render a scatter plot, and flag whether the relationship looks linear, non-linear, or coincidental.",
+          "This is a local mock. With ANTHROPIC_API_KEY set, Claude picks the most informative numeric pair, renders a scatter plot, and flags whether the relationship looks linear, non-linear, or coincidental.",
       };
     case "missing":
       return {
-        keyInsight: `Mock preview: columns with the highest missingness across ${totalRows} rows would be highlighted here.`,
+        keyInsight: `Mock preview: a real run would rank columns by missingness across ${totalRows} rows.`,
         explanation:
-          "Phase 4 will let Claude rank columns by null percentage, suggest an imputation strategy, and flag any columns that are too sparse to use safely.",
+          "This is a local mock. With ANTHROPIC_API_KEY set, Claude ranks columns by null percentage, suggests an imputation strategy, and flags any columns that are too sparse to use safely.",
       };
     case "summary":
     default:
       return {
-        keyInsight: `Mock preview: a descriptive summary of all ${profile.columnCount} columns across ${totalRows} rows would appear here.`,
+        keyInsight: `Mock preview: a real run would summarise all ${profile.columnCount} columns across ${totalRows} rows.`,
         explanation:
-          "In Phase 4 Claude will write code that runs describe() across numeric columns, surfaces top categorical values, reports missingness, and produces a written paragraph summarising the dataset's shape.",
+          "This is a local mock. With ANTHROPIC_API_KEY set, Claude runs describe() across numeric columns, surfaces top categorical values, reports missingness, and writes a paragraph summarising the dataset's shape.",
       };
   }
 }

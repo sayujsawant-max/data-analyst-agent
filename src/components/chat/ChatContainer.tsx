@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { MessageSquare, Sparkles } from "lucide-react";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { AgentMessage } from "@/components/chat/AgentMessage";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import type { AnalysisDraft } from "@/types/analysis";
 import type { ChatMessage } from "@/types/messages";
 
@@ -51,7 +52,7 @@ export function ChatContainer({
         </h3>
         <p className="max-w-md text-sm text-muted">
           {datasetReady
-            ? "Try one of the suggested prompts below, or type your own question. Phase 3 runs a mock pipeline so you can preview the workspace."
+            ? "Try one of the suggested prompts below, or type your own question. Claude will plan, write Python, and the in-browser sandbox will run it."
             : "DataPilot profiles your data in the browser. Once a CSV is loaded the analyst unlocks."}
         </p>
         {emptyAction ? <div className="mt-2">{emptyAction}</div> : null}
@@ -96,12 +97,14 @@ export function ChatContainer({
             >
               <MessageBubble role="assistant" timestamp={msg.createdAt}>
                 {draft ? (
-                  <AgentMessage
-                    draft={draft}
-                    onRegenerate={onRegenerate}
-                    onEdit={() => linkedUser && onEdit(linkedUser.id)}
-                    isSubmitting={isSubmitting}
-                  />
+                  <ErrorBoundary>
+                    <AgentMessage
+                      draft={draft}
+                      onRegenerate={onRegenerate}
+                      onEdit={() => linkedUser && onEdit(linkedUser.id)}
+                      isSubmitting={isSubmitting}
+                    />
+                  </ErrorBoundary>
                 ) : (
                   <div className="rounded-2xl border border-border bg-surface/70 px-4 py-3 text-sm text-foreground">
                     {msg.content}
@@ -140,12 +143,14 @@ function PendingDraft({
       transition={{ duration: 0.25 }}
     >
       <MessageBubble role="assistant">
-        <AgentMessage
-          draft={draft}
-          onRegenerate={() => undefined}
-          onEdit={() => undefined}
-          isSubmitting
-        />
+        <ErrorBoundary>
+          <AgentMessage
+            draft={draft}
+            onRegenerate={() => undefined}
+            onEdit={() => undefined}
+            isSubmitting
+          />
+        </ErrorBoundary>
       </MessageBubble>
     </motion.div>
   );

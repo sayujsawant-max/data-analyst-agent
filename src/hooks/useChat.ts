@@ -5,6 +5,7 @@ import type { AnalysisDraft, AnalysisStatus } from "@/types/analysis";
 import type { ChatMessage } from "@/types/messages";
 import type { DatasetProfile } from "@/types/dataset";
 import type { AgentHistoryMessage } from "@/types/agent";
+import type { SandboxExecutionResult } from "@/sandbox/types";
 import { generateMockAnalysis } from "@/lib/mockAnalysis";
 import { buildAgentRequest, callAgent } from "@/lib/agentClient";
 
@@ -14,6 +15,11 @@ const SESSION_KEY = "datapilot:sessionId:v1";
 interface PersistedState {
   messages: ChatMessage[];
   drafts: AnalysisDraft[];
+}
+
+interface ChatHooks {
+  executeCode?: (code: string, timeoutMs?: number) => Promise<SandboxExecutionResult>;
+  isSandboxReady?: boolean;
 }
 
 interface UseChatReturn {
@@ -28,6 +34,7 @@ interface UseChatReturn {
   regenerateLast: (profile: DatasetProfile | null) => Promise<void>;
   editQuestion: (messageId: string) => void;
   clearChat: () => void;
+  cancelSubmission: () => void;
 }
 
 function newId(): string {
@@ -80,7 +87,7 @@ function messagesToHistory(messages: ChatMessage[]): AgentHistoryMessage[] {
     .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
 }
 
-export function useChat(): UseChatReturn {
+export function useChat(hooks?: ChatHooks): UseChatReturn {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [drafts, setDrafts] = useState<AnalysisDraft[]>([]);
   const [currentQuestion, setCurrentQuestion] = useState("");
@@ -90,6 +97,7 @@ export function useChat(): UseChatReturn {
   const sessionIdRef = useRef<string>("");
   const progressTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+  const activeDraftRef = useRef<string | null>(null);
 
   useEffect(() => {
     // SSR-safe hydration from localStorage: must happen post-mount on the client.
@@ -150,6 +158,51 @@ export function useChat(): UseChatReturn {
     progressTimersRef.current = [];
   }, []);
 
+  const runSandboxExecution = useCallback(
+    async (draftId: string, pythonCode: string, keyInsight: string) => {
+      if (!hooks?.executeCode) return;
+
+      setActiveStatus("executing");
+      updateDraft(draftId, {
+        status: "executing",
+        executionStatus: "running",
+        executionError: undefined,
+      });
+
+      const result = await hooks.executeCode(pythonCode);
+
+      if (result.success) {
+        setActiveStatus("rendering");
+        updateDraft(draftId, {
+          status: "complete",
+          executionStatus: "success",
+          executionResult: result,
+          executionTimeMs: result.executionTimeMs,
+          stdout: result.stdout,
+          stderr: result.stderr,
+          keyInsight: result.answer ?? keyInsight,
+          executionError: undefined,
+        });
+      } else {
+        const isTimeout =
+          (result.error ?? "").toLowerCase().includes("too long") ||
+          (result.error ?? "").toLowerCase().includes("timeout");
+        const isBlocked = (result.error ?? "").toLowerCase().includes("blocked");
+        updateDraft(draftId, {
+          status: "complete",
+          executionStatus: isTimeout ? "timeout" : isBlocked ? "blocked" : "error",
+          executionResult: result,
+          executionTimeMs: result.executionTimeMs,
+          stdout: result.stdout,
+          stderr: result.stderr,
+          executionError: result.error,
+        });
+      }
+      setActiveStatus(null);
+    },
+    [hooks, updateDraft],
+  );
+
   const runRealPipeline = useCallback(
     async (
       draftId: string,
@@ -158,6 +211,7 @@ export function useChat(): UseChatReturn {
       historyMessages: ChatMessage[],
     ) => {
       setIsSubmitting(true);
+      activeDraftRef.current = draftId;
       startProgressSimulation(draftId);
 
       const controller = new AbortController();
@@ -175,6 +229,20 @@ export function useChat(): UseChatReturn {
       stopProgressSimulation();
 
       if (!result.success) {
+        // Cancellation: user explicitly clicked Cancel. Mark the draft as
+        // errored with a friendly message; never surface a stack trace.
+        if (result.code === "canceled") {
+          updateDraft(draftId, {
+            status: "error",
+            error: "Request canceled.",
+            isMock: false,
+          });
+          setActiveStatus(null);
+          setIsSubmitting(false);
+          activeDraftRef.current = null;
+          return;
+        }
+
         // Fallback to local mock only when the server tells us the API key is missing.
         if (result.code === "missing_api_key") {
           const mock = generateMockAnalysis(question, profile);
@@ -214,11 +282,16 @@ export function useChat(): UseChatReturn {
         }
         setActiveStatus(null);
         setIsSubmitting(false);
+        activeDraftRef.current = null;
         return;
       }
 
+      const sandboxAvailable = Boolean(hooks?.executeCode);
+      const intermediateStatus: AnalysisStatus = sandboxAvailable
+        ? "executing"
+        : "complete";
       updateDraft(draftId, {
-        status: "complete",
+        status: intermediateStatus,
         plan: {
           steps: result.analysisPlan.steps,
           chartType: result.analysisPlan.chartType,
@@ -233,6 +306,7 @@ export function useChat(): UseChatReturn {
         keyInsight: result.keyInsight,
         isMock: false,
         error: undefined,
+        executionStatus: sandboxAvailable ? "queued" : undefined,
       });
       const assistantMessage: ChatMessage = {
         id: newId(),
@@ -242,10 +316,16 @@ export function useChat(): UseChatReturn {
         analysisDraftId: draftId,
       };
       setMessages((prev) => [...prev, assistantMessage]);
-      setActiveStatus(null);
+
+      if (sandboxAvailable && result.pythonCode) {
+        await runSandboxExecution(draftId, result.pythonCode, result.keyInsight);
+      } else {
+        setActiveStatus(null);
+      }
       setIsSubmitting(false);
+      activeDraftRef.current = null;
     },
-    [startProgressSimulation, stopProgressSimulation, updateDraft],
+    [hooks, runSandboxExecution, startProgressSimulation, stopProgressSimulation, updateDraft],
   );
 
   const submitQuestion = useCallback(
@@ -332,11 +412,26 @@ export function useChat(): UseChatReturn {
     progressTimersRef.current = [];
     abortRef.current?.abort();
     abortRef.current = null;
+    activeDraftRef.current = null;
     setMessages([]);
     setDrafts([]);
     setCurrentQuestion("");
     setIsSubmitting(false);
     setActiveStatus(null);
+  }, []);
+
+  const cancelSubmission = useCallback(() => {
+    // Abort the in-flight Claude fetch. The await in runRealPipeline picks
+    // up the "canceled" response code and marks the draft as errored — we
+    // don't have to manage the draft state here. We also stop the simulated
+    // progress timers so the UI doesn't keep ticking after cancellation.
+    // (An in-flight Pyodide execution is left alone: the worker has its own
+    // 15s timeout and the next question will reset it anyway.)
+    if (!abortRef.current) return;
+    abortRef.current.abort();
+    abortRef.current = null;
+    progressTimersRef.current.forEach((t) => clearTimeout(t));
+    progressTimersRef.current = [];
   }, []);
 
   const draftsById = drafts.reduce<Record<string, AnalysisDraft>>((acc, d) => {
@@ -356,5 +451,6 @@ export function useChat(): UseChatReturn {
     regenerateLast,
     editQuestion,
     clearChat,
+    cancelSubmission,
   };
 }

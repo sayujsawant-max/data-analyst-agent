@@ -43,7 +43,7 @@ export async function runAgent(request: AgentRequest): Promise<AgentResponse> {
         steps: [
           "DataPilot uploads stay in your browser.",
           "Claude plans the analysis and writes pandas + Plotly code.",
-          "Phase 5 will run that code in a Pyodide sandbox and render the chart.",
+          "The Pyodide sandbox runs that code locally and renders the chart.",
         ],
         chartType: "none",
         xColumn: null,
@@ -52,10 +52,11 @@ export async function runAgent(request: AgentRequest): Promise<AgentResponse> {
         aggregation: "none",
         reasoning: "Clarification request about how DataPilot works.",
       },
-      pythonCode: "# No code is generated for clarification questions.\nresult = {\n    \"answer\": \"DataPilot generates code in Phase 4 and will execute it in Phase 5.\",\n    \"chart\": None,\n    \"table\": [],\n    \"summary_stats\": {},\n}\n",
+      pythonCode:
+        "# No code is generated for clarification questions.\nresult = {\n    \"answer\": \"Upload a CSV and ask a question — Claude writes the Python and the browser sandbox runs it.\",\n    \"chart\": None,\n    \"table\": [],\n    \"summary_stats\": {},\n}\n",
       chartType: "none",
       explanation:
-        "You're asking how DataPilot works. Upload a CSV, then ask a question about the data — Claude will plan the analysis and write Python code. The code runs in your browser sandbox in Phase 5.",
+        "You're asking how DataPilot works. Upload a CSV, then ask a question about the data — Claude plans the analysis and writes Python, and the in-browser Pyodide sandbox runs it.",
       keyInsight: "Ask a question about your data to get a real analysis plan.",
     };
   }

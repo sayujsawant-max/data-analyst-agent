@@ -1,14 +1,8 @@
 "use client";
 
+import * as React from "react";
 import { motion } from "framer-motion";
-import {
-  FlaskConical,
-  Lock,
-  MessageSquare,
-  Sparkles,
-  Trash2,
-  Wand2,
-} from "lucide-react";
+import { Lock, MessageSquare, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { DropZone } from "@/components/upload/DropZone";
 import { DataPreview } from "@/components/upload/DataPreview";
@@ -19,14 +13,17 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { ChatContainer } from "@/components/chat/ChatContainer";
 import { QuestionInput } from "@/components/chat/QuestionInput";
 import { ExamplePrompts } from "@/components/chat/ExamplePrompts";
+import { SandboxStatus } from "@/components/results/SandboxStatus";
 import { useDataset } from "@/hooks/useDataset";
 import { useChat } from "@/hooks/useChat";
-import { createSampleCsvFile } from "@/lib/csv/sampleData";
+import { usePyodide } from "@/hooks/usePyodide";
+import { createSampleCsvFile, SAMPLE_DATASETS } from "@/lib/csv/sampleData";
 import type { DatasetProfile } from "@/types/dataset";
 
 export default function WorkspacePage() {
   const { dataset, isParsing, error, uploadFile, clearDataset, setError } =
     useDataset();
+  const pyodide = usePyodide();
   const {
     messages,
     draftsById,
@@ -37,13 +34,34 @@ export default function WorkspacePage() {
     regenerateLast,
     editQuestion,
     clearChat,
-  } = useChat();
+    cancelSubmission,
+  } = useChat({ executeCode: pyodide.executeCode, isSandboxReady: pyodide.isReady });
 
-  const onLoadSample = () => uploadFile(createSampleCsvFile());
+  // When a dataset is loaded, initialise Pyodide and ship the CSV text into
+  // the worker. The worker keeps the CSV in worker memory — the original
+  // file never touches the server.
+  const csvText = dataset?.csvText ?? null;
+  React.useEffect(() => {
+    if (!csvText) return;
+    let cancelled = false;
+    (async () => {
+      await pyodide.initSandbox();
+      if (cancelled) return;
+      await pyodide.loadDataset(csvText);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // We deliberately depend only on csvText so swapping datasets re-runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [csvText]);
+
+  const onLoadSample = (id?: string) => uploadFile(createSampleCsvFile(id));
 
   const handleClearDataset = () => {
     clearDataset();
     clearChat();
+    pyodide.resetWorker();
   };
 
   const handleSubmit = () => {
@@ -85,6 +103,15 @@ export default function WorkspacePage() {
           <LoadedSection dataset={dataset} />
         )}
 
+        {dataset ? (
+          <SandboxStatus
+            status={pyodide.status}
+            progressMessage={pyodide.progressMessage}
+            error={pyodide.error}
+            hasDataset={pyodide.hasDataset}
+          />
+        ) : null}
+
         <AnalystSection
           dataset={dataset}
           messages={messages}
@@ -93,12 +120,11 @@ export default function WorkspacePage() {
           setCurrentQuestion={setCurrentQuestion}
           isSubmitting={isSubmitting}
           onSubmit={handleSubmit}
+          onCancel={cancelSubmission}
           onRegenerate={() => void regenerateLast(dataset)}
           onEdit={editQuestion}
           onPickExample={handlePickExample}
         />
-
-        <SandboxPreviewSection />
       </div>
     </AppShell>
   );
@@ -126,7 +152,7 @@ function PageHeader({
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
           {dataset
-            ? "Inspect the schema, preview the data, and ask the analyst. Claude plans the analysis and writes Python — sandbox execution lands in Phase 5."
+            ? "Inspect the schema, preview the data, and ask the analyst. Claude writes Python and the Pyodide sandbox runs it locally — your CSV never leaves the browser."
             : "Upload a CSV to let DataPilot inspect your dataset. We profile every column instantly, in your browser."}
         </p>
       </div>
@@ -159,7 +185,7 @@ function UploadSection({
   error: string | null;
   uploadFile: (file: File) => Promise<void>;
   setError: (message: string | null) => void;
-  onLoadSample: () => void;
+  onLoadSample: (id?: string) => void;
 }) {
   return (
     <div className="flex flex-col gap-4">
@@ -178,23 +204,40 @@ function UploadSection({
         />
       ) : null}
 
-      <div className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-surface/40 p-5 sm:flex-row sm:items-center">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan/12 text-cyan">
-          <Wand2 className="h-4 w-4" />
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface/40 p-5">
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan/12 text-cyan">
+            <Wand2 className="h-4 w-4" />
+          </div>
+          <div className="flex-1">
+            <h3 className="font-display text-sm font-semibold text-foreground">
+              Don&apos;t have a CSV handy?
+            </h3>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted">
+              Pick a built-in demo dataset to try the analyst. Each one is small, browser-only,
+              and exercises a different chart type.
+            </p>
+          </div>
         </div>
-        <div className="flex-1">
-          <h3 className="font-display text-sm font-semibold text-foreground">
-            Don&apos;t have a CSV handy?
-          </h3>
-          <p className="mt-0.5 text-xs leading-relaxed text-muted">
-            Load a small demo sales dataset (date, region, product, revenue, units sold,
-            segment) to see the profiler and analyst preview in action.
-          </p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {SAMPLE_DATASETS.map((sample) => (
+            <button
+              key={sample.id}
+              type="button"
+              onClick={() => onLoadSample(sample.id)}
+              disabled={isParsing}
+              className="flex flex-col items-start gap-1 rounded-xl border border-border bg-background-elevated/60 px-3 py-2.5 text-left transition-colors hover:border-accent/50 hover:bg-accent/[0.06] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <span className="inline-flex items-center gap-1.5 font-display text-xs font-semibold text-foreground">
+                <Sparkles className="h-3 w-3 text-accent" />
+                {sample.label}
+              </span>
+              <span className="text-[11px] leading-relaxed text-muted">
+                {sample.description}
+              </span>
+            </button>
+          ))}
         </div>
-        <Button variant="secondary" size="sm" onClick={onLoadSample} disabled={isParsing}>
-          <Sparkles className="h-3.5 w-3.5" />
-          Load sample dataset
-        </Button>
       </div>
 
       <div className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-surface/40 p-5 sm:flex-row sm:items-center">
@@ -206,8 +249,8 @@ function UploadSection({
             Local-first by design
           </h3>
           <p className="mt-0.5 text-xs leading-relaxed text-muted">
-            Parsing happens here in your browser via PapaParse. The original CSV text is kept
-            in state for the Phase 5 Pyodide sandbox. Nothing is uploaded to a server.
+            Parsing happens here in your browser via PapaParse, and the original CSV text is
+            handed straight to the Pyodide Python sandbox. Nothing is uploaded to a server.
           </p>
         </div>
       </div>
@@ -262,6 +305,7 @@ interface AnalystSectionProps {
   setCurrentQuestion: (value: string) => void;
   isSubmitting: boolean;
   onSubmit: () => void;
+  onCancel: () => void;
   onRegenerate: () => void;
   onEdit: (messageId: string) => void;
   onPickExample: (question: string, options?: { submit?: boolean }) => void;
@@ -275,6 +319,7 @@ function AnalystSection({
   setCurrentQuestion,
   isSubmitting,
   onSubmit,
+  onCancel,
   onRegenerate,
   onEdit,
   onPickExample,
@@ -287,8 +332,8 @@ function AnalystSection({
             Ask the analyst
           </h2>
           <p className="mt-0.5 text-xs text-muted">
-            Claude plans the analysis and writes pandas + Plotly code. Phase 5 will execute that
-            code in a Pyodide sandbox.
+            Claude plans the analysis and writes pandas + Plotly code. The Pyodide sandbox runs
+            it locally and renders a real chart.
           </p>
         </div>
         <span className="hidden text-xs text-subtle sm:inline">
@@ -316,6 +361,7 @@ function AnalystSection({
           value={currentQuestion}
           onChange={setCurrentQuestion}
           onSubmit={onSubmit}
+          onCancel={onCancel}
           isSubmitting={isSubmitting}
           datasetReady={!!dataset}
         />
@@ -324,25 +370,3 @@ function AnalystSection({
   );
 }
 
-function SandboxPreviewSection() {
-  return (
-    <section>
-      <SectionHeader title="Sandboxed Python execution" hint="Coming in Phase 5" />
-      <div className="flex flex-col items-start gap-3 rounded-2xl border border-dashed border-border bg-surface/40 p-5 sm:flex-row sm:items-center">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet/12 text-violet">
-          <FlaskConical className="h-4 w-4" />
-        </div>
-        <div className="flex-1">
-          <h3 className="font-display text-sm font-semibold text-foreground">
-            Python execution coming in Phase 5
-          </h3>
-          <p className="mt-0.5 text-xs leading-relaxed text-muted">
-            A Pyodide WebWorker will load pandas, numpy, scipy, and plotly so the agent can run
-            real Python on your data — without leaving the browser. Plotly charts will render
-            right here.
-          </p>
-        </div>
-      </div>
-    </section>
-  );
-}

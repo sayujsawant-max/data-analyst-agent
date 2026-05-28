@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { runAgent } from "@/agent/runAgent";
 import { hasApiKey, MissingApiKeyError } from "@/lib/anthropic";
+import { checkAgentRateLimit, extractClientIp } from "@/lib/rateLimit";
 import {
   agentRequestSchema,
   sanitizeColumns,
@@ -15,8 +16,9 @@ export const dynamic = "force-dynamic";
 function errorResponse(
   status: number,
   body: AgentErrorResponse,
+  headers?: Record<string, string>,
 ): NextResponse<AgentApiResponse> {
-  return NextResponse.json<AgentApiResponse>(body, { status });
+  return NextResponse.json<AgentApiResponse>(body, { status, headers });
 }
 
 export async function POST(request: Request): Promise<NextResponse<AgentApiResponse>> {
@@ -28,6 +30,33 @@ export async function POST(request: Request): Promise<NextResponse<AgentApiRespo
       code: "missing_api_key",
       retryable: false,
     });
+  }
+
+  // Rate limit BEFORE we read or validate the body. A flood of garbage JSON
+  // should still get bounced by the limiter, not consume CPU on each request.
+  // If Upstash env vars are not set, checkAgentRateLimit returns null and we
+  // skip the gate — useful for local dev.
+  const ip = extractClientIp(request);
+  const verdict = await checkAgentRateLimit(ip);
+  if (verdict && !verdict.allowed) {
+    const isDaily = verdict.window === "daily";
+    return errorResponse(
+      429,
+      {
+        success: false,
+        error: isDaily
+          ? "Daily request limit reached for this IP. Try again tomorrow."
+          : "You're sending requests too quickly. Wait a few seconds and try again.",
+        code: "rate_limited",
+        retryable: true,
+      },
+      {
+        "Retry-After": String(verdict.resetSeconds),
+        "X-RateLimit-Limit": String(verdict.limit),
+        "X-RateLimit-Remaining": "0",
+        "X-RateLimit-Reset": String(verdict.resetSeconds),
+      },
+    );
   }
 
   let json: unknown;
@@ -68,7 +97,14 @@ export async function POST(request: Request): Promise<NextResponse<AgentApiRespo
 
   try {
     const response = await runAgent(safeRequest);
-    return NextResponse.json<AgentApiResponse>(response);
+    const headers = verdict
+      ? {
+          "X-RateLimit-Limit": String(verdict.limit),
+          "X-RateLimit-Remaining": String(verdict.remaining),
+          "X-RateLimit-Reset": String(verdict.resetSeconds),
+        }
+      : undefined;
+    return NextResponse.json<AgentApiResponse>(response, { headers });
   } catch (err) {
     return handleAgentError(err);
   }

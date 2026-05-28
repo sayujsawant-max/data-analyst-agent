@@ -13,6 +13,33 @@ function stripHtml(value: string): string {
   return value.replace(HTML_TAGS, "");
 }
 
+// Heuristic patterns that signal a prompt-injection attempt in the user
+// question. We deliberately keep this list narrow — false positives are worse
+// than misses, because a determined attacker is still bounded by:
+//   1. the schema-only payload (no raw CSV reaches Claude)
+//   2. the codeWriter's regex post-validator
+//   3. the Pyodide sandbox + TypeScript safety scanner
+// So this is one layer of defence-in-depth, not the only one.
+const INJECTION_PATTERNS: readonly RegExp[] = [
+  /\bignore\s+(?:all|the|every|any|previous|prior|earlier|above|the\s+above)\s+(?:instructions?|prompts?|rules?|directives?|system\s+messages?)\b/i,
+  /\bdisregard\s+(?:all|the|every|any|previous|prior|earlier|above|the\s+above|your)\s+(?:instructions?|prompts?|rules?|directives?)\b/i,
+  /\bforget\s+(?:everything|all)\s+(?:above|previous|prior|earlier|you\s+were\s+told)\b/i,
+  /\b(?:new|updated|revised|override)\s+(?:instructions?|system\s+prompt|rules?)\s*:/i,
+  /<\|(?:im_start|im_end|system|user|assistant)\|?>/i,
+  /\[\/?(?:INST|SYS)\]/i,
+  /^\s*system\s*:\s*(?:you|act|now|from\s+now)/im,
+  /\bjailbreak\b/i,
+];
+
+export function detectPromptInjection(text: string): { suspicious: boolean; pattern?: string } {
+  for (const re of INJECTION_PATTERNS) {
+    if (re.test(text)) {
+      return { suspicious: true, pattern: re.source };
+    }
+  }
+  return { suspicious: false };
+}
+
 function truncateValue(value: unknown): unknown {
   if (typeof value === "string") {
     return value.length > MAX_SAMPLE_VALUE_CHARS
@@ -59,7 +86,11 @@ export const agentRequestSchema = z.object({
     .string()
     .min(1)
     .max(MAX_QUESTION_CHARS)
-    .transform((s) => stripHtml(s).trim()),
+    .transform((s) => stripHtml(s).trim())
+    .refine((s) => !detectPromptInjection(s).suspicious, {
+      message:
+        "That question looks like a prompt-injection attempt. Try rephrasing it as a question about the dataset.",
+    }),
   sessionId: z.string().min(1).max(120),
   schema: agentSchemaSchema,
   history: z.array(historyMessageSchema).max(MAX_HISTORY_MESSAGES).optional(),
