@@ -1,12 +1,3 @@
-export const EXAMPLE_QUESTIONS = [
-  "Which region grew fastest last month?",
-  "Show me the top 5 customers by revenue",
-  "Find outliers in monthly sales",
-  "What's the correlation between price and units sold?",
-  "Plot the trend of orders over time",
-  "Break down revenue by product category",
-] as const;
-
 export const SAMPLE_DATASET_NAME = "datapilot_demo_sales.csv";
 
 export const SAMPLE_CSV = `date,region,product,revenue,units_sold,customer_segment

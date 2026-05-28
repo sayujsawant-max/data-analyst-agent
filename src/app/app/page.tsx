@@ -5,7 +5,6 @@ import {
   FlaskConical,
   Lock,
   MessageSquare,
-  Send,
   Sparkles,
   Trash2,
   Wand2,
@@ -17,23 +16,62 @@ import { ColumnCard } from "@/components/upload/ColumnCard";
 import { StatsSummary } from "@/components/upload/StatsSummary";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { ChatContainer } from "@/components/chat/ChatContainer";
+import { QuestionInput } from "@/components/chat/QuestionInput";
+import { ExamplePrompts } from "@/components/chat/ExamplePrompts";
 import { useDataset } from "@/hooks/useDataset";
-import {
-  EXAMPLE_QUESTIONS,
-  createSampleCsvFile,
-} from "@/lib/csv/sampleData";
+import { useChat } from "@/hooks/useChat";
+import { createSampleCsvFile } from "@/lib/csv/sampleData";
 import type { DatasetProfile } from "@/types/dataset";
 
 export default function WorkspacePage() {
   const { dataset, isParsing, error, uploadFile, clearDataset, setError } =
     useDataset();
+  const {
+    messages,
+    draftsById,
+    currentQuestion,
+    setCurrentQuestion,
+    isSubmitting,
+    submitQuestion,
+    regenerateLast,
+    editQuestion,
+    clearChat,
+  } = useChat();
 
   const onLoadSample = () => uploadFile(createSampleCsvFile());
+
+  const handleClearDataset = () => {
+    clearDataset();
+    clearChat();
+  };
+
+  const handleSubmit = () => {
+    if (!dataset) return;
+    void submitQuestion(currentQuestion, dataset);
+  };
+
+  const handlePickExample = (question: string, options?: { submit?: boolean }) => {
+    if (!dataset) {
+      setCurrentQuestion(question);
+      return;
+    }
+    if (options?.submit) {
+      void submitQuestion(question, dataset);
+    } else {
+      setCurrentQuestion(question);
+    }
+  };
 
   return (
     <AppShell dataset={dataset}>
       <div className="flex flex-col gap-8">
-        <PageHeader dataset={dataset} onClear={clearDataset} />
+        <PageHeader
+          dataset={dataset}
+          onClear={handleClearDataset}
+          hasChat={messages.length > 0}
+          onResetChat={clearChat}
+        />
 
         {!dataset ? (
           <UploadSection
@@ -47,7 +85,19 @@ export default function WorkspacePage() {
           <LoadedSection dataset={dataset} />
         )}
 
-        <AskSection disabled={!dataset} />
+        <AnalystSection
+          dataset={dataset}
+          messages={messages}
+          draftsById={draftsById}
+          currentQuestion={currentQuestion}
+          setCurrentQuestion={setCurrentQuestion}
+          isSubmitting={isSubmitting}
+          onSubmit={handleSubmit}
+          onRegenerate={() => void regenerateLast(dataset)}
+          onEdit={editQuestion}
+          onPickExample={handlePickExample}
+        />
+
         <SandboxPreviewSection />
       </div>
     </AppShell>
@@ -57,9 +107,13 @@ export default function WorkspacePage() {
 function PageHeader({
   dataset,
   onClear,
+  hasChat,
+  onResetChat,
 }: {
   dataset: DatasetProfile | null;
   onClear: () => void;
+  hasChat: boolean;
+  onResetChat: () => void;
 }) {
   return (
     <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
@@ -72,16 +126,24 @@ function PageHeader({
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
           {dataset
-            ? "Inspect the schema and preview the data. The AI analyst lands in Phase 3."
+            ? "Inspect the schema, preview the data, and ask the analyst. Claude plans the analysis and writes Python — sandbox execution lands in Phase 5."
             : "Upload a CSV to let DataPilot inspect your dataset. We profile every column instantly, in your browser."}
         </p>
       </div>
-      {dataset ? (
-        <Button variant="secondary" size="sm" onClick={onClear}>
-          <Trash2 className="h-3.5 w-3.5" />
-          Clear dataset
-        </Button>
-      ) : null}
+      <div className="flex items-center gap-2">
+        {hasChat ? (
+          <Button variant="ghost" size="sm" onClick={onResetChat}>
+            <MessageSquare className="h-3.5 w-3.5" />
+            Clear chat
+          </Button>
+        ) : null}
+        {dataset ? (
+          <Button variant="secondary" size="sm" onClick={onClear}>
+            <Trash2 className="h-3.5 w-3.5" />
+            Clear dataset
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -126,7 +188,7 @@ function UploadSection({
           </h3>
           <p className="mt-0.5 text-xs leading-relaxed text-muted">
             Load a small demo sales dataset (date, region, product, revenue, units sold,
-            segment) to see the profiler in action.
+            segment) to see the profiler and analyst preview in action.
           </p>
         </div>
         <Button variant="secondary" size="sm" onClick={onLoadSample} disabled={isParsing}>
@@ -192,43 +254,71 @@ function SectionHeader({ title, hint }: { title: string; hint?: string }) {
   );
 }
 
-function AskSection({ disabled }: { disabled: boolean }) {
+interface AnalystSectionProps {
+  dataset: DatasetProfile | null;
+  messages: ReturnType<typeof useChat>["messages"];
+  draftsById: ReturnType<typeof useChat>["draftsById"];
+  currentQuestion: string;
+  setCurrentQuestion: (value: string) => void;
+  isSubmitting: boolean;
+  onSubmit: () => void;
+  onRegenerate: () => void;
+  onEdit: (messageId: string) => void;
+  onPickExample: (question: string, options?: { submit?: boolean }) => void;
+}
+
+function AnalystSection({
+  dataset,
+  messages,
+  draftsById,
+  currentQuestion,
+  setCurrentQuestion,
+  isSubmitting,
+  onSubmit,
+  onRegenerate,
+  onEdit,
+  onPickExample,
+}: AnalystSectionProps) {
   return (
     <section>
-      <SectionHeader title="Ask a question" hint="AI analysis coming in Phase 3/4" />
-      <div className="glass-strong flex flex-col gap-4 rounded-2xl p-4">
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-background-elevated/70 px-4 py-3">
-          <MessageSquare className="h-4 w-4 text-subtle" />
-          <input
-            disabled
-            placeholder={
-              disabled
-                ? "Upload a CSV to unlock the agent"
-                : "Ask anything about your data… (enabled in Phase 3)"
-            }
-            className="flex-1 bg-transparent text-sm text-foreground placeholder:text-subtle focus:outline-none disabled:cursor-not-allowed"
-          />
-          <Button size="sm" variant="primary" disabled>
-            <Send className="h-3.5 w-3.5" />
-            Analyze
-          </Button>
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <div>
+          <h2 className="font-display text-lg font-semibold text-foreground">
+            Ask the analyst
+          </h2>
+          <p className="mt-0.5 text-xs text-muted">
+            Claude plans the analysis and writes pandas + Plotly code. Phase 5 will execute that
+            code in a Pyodide sandbox.
+          </p>
         </div>
+        <span className="hidden text-xs text-subtle sm:inline">
+          Powered by Claude · schema-only
+        </span>
+      </div>
 
-        <div className="flex flex-col gap-2">
-          <div className="text-[11px] uppercase tracking-wider text-subtle">
-            Example prompts (Phase 3 preview)
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {EXAMPLE_QUESTIONS.map((q) => (
-              <span
-                key={q}
-                className="cursor-not-allowed rounded-full border border-border bg-surface/60 px-3 py-1.5 text-xs text-muted"
-              >
-                {q}
-              </span>
-            ))}
-          </div>
-        </div>
+      <div className="flex flex-col gap-4">
+        <ChatContainer
+          messages={messages}
+          draftsById={draftsById}
+          datasetReady={!!dataset}
+          isSubmitting={isSubmitting}
+          onRegenerate={onRegenerate}
+          onEdit={onEdit}
+        />
+
+        <ExamplePrompts
+          profile={dataset}
+          disabled={isSubmitting || !dataset}
+          onPick={onPickExample}
+        />
+
+        <QuestionInput
+          value={currentQuestion}
+          onChange={setCurrentQuestion}
+          onSubmit={onSubmit}
+          isSubmitting={isSubmitting}
+          datasetReady={!!dataset}
+        />
       </div>
     </section>
   );
