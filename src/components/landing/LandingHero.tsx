@@ -47,9 +47,8 @@ export function LandingHero() {
             variants={item}
             className="max-w-2xl text-base leading-relaxed text-muted sm:text-lg"
           >
-            DataPilot is an AI data analyst that writes Python, runs it safely in your browser
-            sandbox, charts the answer with Plotly, and explains it like a real analyst — in
-            seconds, no SQL or notebooks required.
+            DataPilot AI turns raw spreadsheets into analyst-grade answers, charts, and
+            Python-powered explanations.
           </motion.p>
 
           <motion.div variants={item} className="flex flex-col items-center gap-3 sm:flex-row">
@@ -61,10 +60,10 @@ export function LandingHero() {
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
             <a
-              href="#features"
+              href="#architecture"
               className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-6 text-sm font-semibold text-foreground transition-colors hover:border-accent/60"
             >
-              See how it works
+              View Architecture
             </a>
           </motion.div>
 

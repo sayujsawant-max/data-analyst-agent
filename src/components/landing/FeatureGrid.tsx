@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { BarChart3, Brain, Code2, Shield } from "lucide-react";
+import { BarChart3, Brain, Code2, FileCode2, Lock, Shield } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 interface Feature {
@@ -35,10 +35,24 @@ const features: Feature[] = [
   },
   {
     icon: BarChart3,
-    title: "Beautiful Plotly charts",
+    title: "Plotly-ready visualizations",
     description:
-      "Interactive, themed visualizations rendered the moment your analysis completes. Download as PNG with one click.",
+      "Interactive, themed charts render the moment your analysis completes. Download as PNG with one click.",
     accent: "from-amber-500/30 to-amber-500/0",
+  },
+  {
+    icon: FileCode2,
+    title: "Transparent generated code",
+    description:
+      "Every answer ships with the exact Python that produced it. Expand the code panel, copy it, audit it, reproduce it anywhere.",
+    accent: "from-violet-500/30 to-violet-500/0",
+  },
+  {
+    icon: Lock,
+    title: "Privacy-first CSV handling",
+    description:
+      "Your file is parsed locally and stays in your tab. No uploads, no server-side storage, no surprise telemetry.",
+    accent: "from-rose-500/30 to-rose-500/0",
   },
 ];
 
@@ -54,7 +68,7 @@ export function FeatureGrid() {
         </h2>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {features.map((feature, idx) => (
           <motion.div
             key={feature.title}

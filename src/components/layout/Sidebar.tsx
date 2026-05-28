@@ -37,13 +37,21 @@ function EmptySidebar() {
         <span className="text-sm font-medium">No dataset loaded</span>
       </div>
       <p className="text-xs leading-relaxed text-subtle">
-        Drop a CSV in the main panel to begin. We profile your columns instantly so you can
-        explore the schema before asking questions.
+        Your CSV will stay in the browser in later phases. Drop a file in the main panel to
+        profile its columns instantly.
       </p>
       <div className="flex items-start gap-2 rounded-lg border border-border bg-background-elevated/60 p-3">
         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald" />
         <p className="text-[11px] leading-relaxed text-muted">
           Privacy first — your file is parsed locally. Nothing is uploaded to any server.
+        </p>
+      </div>
+      <div className="mt-1 border-t border-border pt-3">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-subtle">
+          Columns
+        </span>
+        <p className="mt-1.5 text-[11px] leading-relaxed text-subtle">
+          The column list will appear here once a dataset is loaded.
         </p>
       </div>
     </div>

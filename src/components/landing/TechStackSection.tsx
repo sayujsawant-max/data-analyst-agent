@@ -17,7 +17,7 @@ const stack = [
 
 export function TechStackSection() {
   return (
-    <section className="mx-auto w-full max-w-6xl px-4 pb-28">
+    <section id="architecture" className="mx-auto w-full max-w-6xl px-4 pb-28 scroll-mt-20">
       <div className="glass rounded-3xl px-6 py-12 sm:px-12">
         <div className="flex flex-col items-center text-center">
           <span className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-accent">
