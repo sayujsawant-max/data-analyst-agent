@@ -67,8 +67,16 @@ async function initPyodide(requestId: string) {
 
     pyodide = await loadPyodide({ indexURL: PYODIDE_INDEX_URL });
 
-    postResponse({ id: requestId, type: "LOADING", progress: "Loading pandas, numpy, plotly…" });
-    await pyodide.loadPackage(["pandas", "numpy", "plotly"]);
+    // pandas + numpy are pre-built Pyodide packages and load via loadPackage.
+    // plotly is NOT bundled with Pyodide 0.29 — it's a pure-Python package on
+    // PyPI, so we pull it through micropip (which IS bundled).
+    postResponse({ id: requestId, type: "LOADING", progress: "Loading pandas + numpy…" });
+    await pyodide.loadPackage(["pandas", "numpy", "micropip"]);
+
+    postResponse({ id: requestId, type: "LOADING", progress: "Installing plotly from PyPI…" });
+    await pyodide.runPythonAsync(
+      "import micropip\nawait micropip.install('plotly')",
+    );
 
     postResponse({ id: requestId, type: "READY" });
   } catch (err) {
